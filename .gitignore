@@ -57,3 +57,4 @@ local.properties
 *.novo.dart
 build/
 .gradle/
+*.zip
