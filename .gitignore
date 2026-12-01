@@ -55,3 +55,5 @@ local.properties
 .env
 *.bak
 *.novo.dart
+build/
+.gradle/

@@ -3,9 +3,12 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:record/record.dart';
 
+/// Captura de áudio pelo microfone do aparelho: pede a permissão, grava
+/// 3 segundos em WAV e informa o nível de som durante a gravação.
 class AudioService {
   final AudioRecorder _recorder = AudioRecorder();
 
+  /// Pede a permissão de microfone ao usuário; true se foi concedida.
   Future<bool> requestPermission() async {
     final status = await Permission.microphone.request();
     return status.isGranted;
@@ -43,6 +46,7 @@ class AudioService {
     return amplitude.current;
   }
 
+  /// Libera o gravador quando a tela de captura é fechada.
   Future<void> dispose() async {
     await _recorder.dispose();
   }

@@ -28,6 +28,8 @@ class Detection {
     this.longitude,
   });
 
+  /// Cria o registro a partir do resultado de uma inferência, juntando a
+  /// data/hora da gravação e, se houver, as coordenadas.
   factory Detection.fromResult(
     InferenceResult result, {
     required DateTime timestamp,
@@ -44,8 +46,10 @@ class Detection {
     );
   }
 
+  /// Verdadeiro quando o registro tem latitude e longitude.
   bool get hasLocation => latitude != null && longitude != null;
 
+  /// Códigos das espécies detectadas (acima do limiar), na ordem do modelo.
   List<String> get detectedCodes => [
         for (int i = 0; i < species.length; i++)
           if (detected[i]) species[i],
@@ -60,10 +64,12 @@ class Detection {
     return species[best];
   }
 
+  /// Maior probabilidade entre as espécies (0 se a lista estiver vazia).
   double get topProbability => probabilities.isEmpty
       ? 0
       : probabilities.reduce((a, b) => a > b ? a : b);
 
+  /// Converte o registro em um mapa JSON, para guardar no armazenamento local.
   Map<String, dynamic> toJson() => {
         'timestamp': timestamp.toIso8601String(),
         'species': species,
@@ -73,6 +79,8 @@ class Detection {
         'longitude': longitude,
       };
 
+  /// Reconstrói um registro a partir do JSON guardado. Latitude e longitude
+  /// ausentes viram nulas, então registros antigos sem coordenada continuam válidos.
   factory Detection.fromJson(Map<String, dynamic> json) => Detection(
         timestamp: DateTime.parse(json['timestamp'] as String),
         species: List<String>.from(json['species'] as List),

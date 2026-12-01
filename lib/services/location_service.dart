@@ -4,6 +4,8 @@ import 'package:geolocator/geolocator.dart';
 /// desligado, os métodos retornam null — quem chamar decide salvar sem
 /// coordenada e avisar o usuário (não lança exceção).
 class LocationService {
+  /// Confere se o GPS está ligado e pede a permissão se ainda não foi dada.
+  /// Devolve true só quando há permissão (sempre ou durante o uso do app).
   Future<bool> _ensurePermission() async {
     if (!await Geolocator.isLocationServiceEnabled()) return false;
 

@@ -8,6 +8,7 @@ import '../services/history_service.dart';
 import '../services/inference_service.dart';
 import '../services/location_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/helpers.dart';
 import 'about_screen.dart';
 import 'capture_screen.dart';
 import 'history_screen.dart';
@@ -23,11 +24,13 @@ class MapScreen extends StatefulWidget {
   final InferenceService inferenceService;
   const MapScreen({super.key, required this.inferenceService});
 
+  /// Cria o estado da tela.
   @override
   State<MapScreen> createState() => _MapScreenState();
 }
 
 class _MapScreenState extends State<MapScreen> {
+  // ── Constantes, serviços e estado ──────────────────────────────────────────
   static const _fallbackCenter = LatLng(-16.6799, -49.255); // Goiânia, GO
 
   final _mapController = MapController();
@@ -40,12 +43,19 @@ class _MapScreenState extends State<MapScreen> {
   bool _locationDenied = false;
   bool _loading = true;
 
+  // ── Ciclo de vida ──────────────────────────────────────────────────────────
+
+  /// Ao abrir a tela, carrega o histórico e a posição do usuário.
   @override
   void initState() {
     super.initState();
     _load();
   }
 
+  // ── Dados e localização ────────────────────────────────────────────────────
+
+  /// Lê o histórico salvo e a posição atual. Havendo localização, centraliza
+  /// o mapa no usuário (zoom 14); sem ela, a tela mostra um aviso.
   Future<void> _load() async {
     final history = await _history.loadAll();
     final position = await _location.getCurrentPosition();
@@ -63,6 +73,8 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
+  /// Recentraliza o mapa na posição atual (zoom 15). Sem permissão ou GPS,
+  /// mostra um aviso e não altera o mapa.
   Future<void> _centerOnUser() async {
     final position = await _location.getCurrentPosition();
     if (position == null) {
@@ -80,6 +92,9 @@ class _MapScreenState extends State<MapScreen> {
     _mapController.move(latLng, 15);
   }
 
+  // ── Navegação ──────────────────────────────────────────────────────────────
+
+  /// Abre a tela de captura e, ao voltar, recarrega o histórico no mapa.
   Future<void> _openCapture() async {
     await Navigator.push(
       context,
@@ -90,6 +105,8 @@ class _MapScreenState extends State<MapScreen> {
     await _load();
   }
 
+  /// Abre o histórico. Se o usuário escolher "Ver no mapa" em um registro,
+  /// centraliza o mapa nele (zoom 16).
   Future<void> _openHistory() async {
     final selected = await Navigator.push<Detection>(
       context,
@@ -102,52 +119,20 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
+  /// Abre a tela "Sobre".
   void _openAbout() {
     Navigator.push(context, MaterialPageRoute(builder: (_) => const AboutScreen()));
   }
 
-  // Link para baixar o app (GitHub, Drive etc.). Preencha quando existir.
-  static const String _appLink = '';
+  // ── Ações ──────────────────────────────────────────────────────────────────
 
+  /// Compartilha o texto de apresentação do app (nome, descrição e link).
   void _shareApp() {
-    final texto = StringBuffer()
-      ..writeln('Anuros do Cerrado')
-      ..writeln()
-      ..writeln('App que identifica, a partir do som, vocalizações de 5 espécies '
-          'de anuros do Cerrado usando deep learning.')
-      ..writeln()
-      ..write('Projeto de TCC em Ecologia e Análise Ambiental (UFG).');
-    if (_appLink.isNotEmpty) {
-      texto
-        ..writeln()
-        ..writeln()
-        ..write('Baixe: $_appLink');
-    }
-    SharePlus.instance.share(ShareParams(text: texto.toString()));
+    SharePlus.instance.share(ShareParams(text: buildAppShareText()));
   }
 
-  // ignore: unused_element
-  void _shareLast() {
-    if (_detections.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nenhuma detecção salva para compartilhar.')),
-      );
-      return;
-    }
-    final d = _detections.first;
-    final codes = d.detectedCodes;
-    final when = d.timestamp;
-    final dateStr = '${when.day.toString().padLeft(2, '0')}/${when.month.toString().padLeft(2, '0')}/${when.year} '
-        '${when.hour.toString().padLeft(2, '0')}:${when.minute.toString().padLeft(2, '0')}';
-    final text = codes.isEmpty
-        ? 'Última detecção ($dateStr): nenhuma espécie detectada.'
-        : 'Última detecção ($dateStr): ${codes.join(', ')} '
-            '(pico ${(d.topProbability * 100).toStringAsFixed(1)}%)'
-            '${d.hasLocation ? ' — ${d.latitude!.toStringAsFixed(5)}, ${d.longitude!.toStringAsFixed(5)}' : ''}';
-    SharePlus.instance.share(ShareParams(text: text));
-  }
-
-  Future<void> _logout() async {
+  /// Pergunta "Encerrar a sessão?" e devolve true se o usuário confirmar.
+  Future<bool> _confirmLogout() async {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
@@ -159,7 +144,13 @@ class _MapScreenState extends State<MapScreen> {
         ],
       ),
     );
-    if (confirm != true) return;
+    return confirm == true;
+  }
+
+  /// Após confirmação, encerra a sessão e volta ao login, limpando a
+  /// pilha de telas.
+  Future<void> _logout() async {
+    if (!await _confirmLogout()) return;
     await _auth.logout();
     if (!mounted) return;
     Navigator.pushAndRemoveUntil(
@@ -171,9 +162,12 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final markers = <Marker>[
+  // ── Interface ──────────────────────────────────────────────────────────────
+
+  /// Marcadores do mapa: um por detecção com coordenada (destaque se houve
+  /// espécie, cinza se não) e um para a posição do usuário.
+  List<Marker> _buildMarkers() {
+    return [
       for (final d in _detections)
         if (d.hasLocation)
           Marker(
@@ -194,73 +188,105 @@ class _MapScreenState extends State<MapScreen> {
           child: const Icon(Icons.my_location, color: Colors.blueAccent, size: 28),
         ),
     ];
+  }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Anuros do Cerrado'),
-        actions: [
-          IconButton(icon: const Icon(Icons.info_outline), onPressed: _openAbout),
-          IconButton(icon: const Icon(Icons.logout), onPressed: _logout),
-        ],
+  /// Barra superior com o título e os botões "Sobre" e "Sair".
+  AppBar _buildAppBar() {
+    return AppBar(
+      title: const Text('Anuros do Cerrado'),
+      actions: [
+        IconButton(icon: const Icon(Icons.info_outline), onPressed: _openAbout),
+        IconButton(icon: const Icon(Icons.logout), onPressed: _logout),
+      ],
+    );
+  }
+
+  /// Mapa do OpenStreetMap com os marcadores, centrado no usuário (ou em
+  /// Goiânia, se não houver localização).
+  Widget _buildMap() {
+    return FlutterMap(
+      mapController: _mapController,
+      options: MapOptions(
+        initialCenter: _userLocation ?? _fallbackCenter,
+        initialZoom: _userLocation != null ? 14 : 11,
       ),
+      children: [
+        TileLayer(
+          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+          userAgentPackageName: 'br.ufg.cerrado.anura_classifier',
+        ),
+        MarkerLayer(markers: _buildMarkers()),
+      ],
+    );
+  }
+
+  /// Aviso no topo do mapa quando a localização está indisponível.
+  Widget _buildLocationBanner() {
+    return const Positioned(
+      top: 12,
+      left: 12,
+      right: 12,
+      child: _InfoBanner(
+        text: 'Localização indisponível — centralize manualmente ou '
+            'conceda permissão para ver sua posição no mapa.',
+      ),
+    );
+  }
+
+  /// Botão flutuante que recentraliza o mapa na posição do usuário.
+  Widget _buildCenterButton() {
+    return Positioned(
+      right: 16,
+      bottom: 160,
+      child: FloatingActionButton(
+        heroTag: 'center',
+        backgroundColor: AppColors.surface2,
+        foregroundColor: AppColors.textPrimary,
+        onPressed: _centerOnUser,
+        child: const Icon(Icons.my_location),
+      ),
+    );
+  }
+
+  /// Painel inferior com a última detecção e os botões de ação.
+  Widget _buildBottomPanel() {
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: _BottomPanel(
+        last: _detections.isEmpty ? null : _detections.first,
+        onHistory: _openHistory,
+        onCapture: _openCapture,
+        onShare: _shareApp,
+      ),
+    );
+  }
+
+  /// Monta a tela: mapa ao fundo e, por cima, aviso, botão de centralizar
+  /// e painel inferior. Durante o carregamento mostra só um indicador.
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: _buildAppBar(),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : Stack(
               children: [
-                FlutterMap(
-                  mapController: _mapController,
-                  options: MapOptions(
-                    initialCenter: _userLocation ?? _fallbackCenter,
-                    initialZoom: _userLocation != null ? 14 : 11,
-                  ),
-                  children: [
-                    TileLayer(
-                      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgentPackageName: 'br.ufg.cerrado.anura_classifier',
-                    ),
-                    MarkerLayer(markers: markers),
-                  ],
-                ),
-                if (_locationDenied)
-                  Positioned(
-                    top: 12,
-                    left: 12,
-                    right: 12,
-                    child: _InfoBanner(
-                      text: 'Localização indisponível — centralize manualmente ou '
-                          'conceda permissão para ver sua posição no mapa.',
-                    ),
-                  ),
-                Positioned(
-                  right: 16,
-                  bottom: 160,
-                  child: FloatingActionButton(
-                    heroTag: 'center',
-                    backgroundColor: AppColors.surface2,
-                    foregroundColor: AppColors.textPrimary,
-                    onPressed: _centerOnUser,
-                    child: const Icon(Icons.my_location),
-                  ),
-                ),
-                Align(
-                  alignment: Alignment.bottomCenter,
-                  child: _BottomPanel(
-                    last: _detections.isEmpty ? null : _detections.first,
-                    onHistory: _openHistory,
-                    onCapture: _openCapture,
-                    onShare: _shareApp,
-                  ),
-                ),
+                _buildMap(),
+                if (_locationDenied) _buildLocationBanner(),
+                _buildCenterButton(),
+                _buildBottomPanel(),
               ],
             ),
     );
   }
 }
 
+/// Faixa de aviso (texto pequeno sobre fundo de superfície) usada no mapa.
 class _InfoBanner extends StatelessWidget {
   final String text;
   const _InfoBanner({required this.text});
 
+  /// Desenha o texto dentro de um contêiner com borda arredondada.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -275,6 +301,8 @@ class _InfoBanner extends StatelessWidget {
   }
 }
 
+/// Painel inferior da tela principal: resumo da última detecção e as três
+/// ações (Histórico, Capturar, Compartilhar).
 class _BottomPanel extends StatelessWidget {
   final Detection? last;
   final VoidCallback onHistory;
@@ -288,12 +316,34 @@ class _BottomPanel extends StatelessWidget {
     required this.onShare,
   });
 
+  /// Frase de resumo: sem registros, nenhuma espécie, ou as espécies
+  /// detectadas na última captura.
   String _summary() {
     if (last == null) return 'Nenhuma detecção salva ainda.';
     final codes = last!.detectedCodes;
     return codes.isEmpty ? 'Última detecção: nenhuma espécie.' : 'Última detecção: ${codes.join(', ')}';
   }
 
+  /// Botão redondo do microfone que inicia uma nova captura.
+  Widget _buildCaptureButton() {
+    return Expanded(
+      flex: 2,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: SizedBox(
+          height: 64,
+          child: FilledButton(
+            onPressed: onCapture,
+            style: FilledButton.styleFrom(shape: const CircleBorder()),
+            child: const Icon(Icons.mic, size: 28),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Monta o painel: resumo no topo e, abaixo, Histórico, microfone e
+  /// Compartilhar lado a lado.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -316,20 +366,7 @@ class _BottomPanel extends StatelessWidget {
               Expanded(
                 child: _PanelAction(icon: Icons.history, label: 'Histórico', onTap: onHistory),
               ),
-              Expanded(
-                flex: 2,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: SizedBox(
-                    height: 64,
-                    child: FilledButton(
-                      onPressed: onCapture,
-                      style: FilledButton.styleFrom(shape: const CircleBorder()),
-                      child: const Icon(Icons.mic, size: 28),
-                    ),
-                  ),
-                ),
-              ),
+              _buildCaptureButton(),
               Expanded(
                 child: _PanelAction(icon: Icons.share_outlined, label: 'Compartilhar', onTap: onShare),
               ),
@@ -341,6 +378,7 @@ class _BottomPanel extends StatelessWidget {
   }
 }
 
+/// Ação do painel: ícone com rótulo embaixo, tocável.
 class _PanelAction extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -348,6 +386,7 @@ class _PanelAction extends StatelessWidget {
 
   const _PanelAction({required this.icon, required this.label, required this.onTap});
 
+  /// Desenha o ícone e o rótulo dentro de uma área com efeito de toque.
   @override
   Widget build(BuildContext context) {
     return InkWell(
