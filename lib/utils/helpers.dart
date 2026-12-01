@@ -6,7 +6,7 @@ import '../services/inference_service.dart';
 
 /// Link para baixar o app (GitHub, Drive etc.). Preencha quando existir;
 /// vazio = a mensagem de compartilhamento sai sem o endereço.
-const String kAppLink = '';
+const String kAppLink = 'https://github.com/RodrigoAgt/anuros-cerrado-app';
 
 /// Texto de apresentação do app, enviado pelo botão Compartilhar da tela
 /// principal. Inclui o link só se [kAppLink] estiver preenchido.
